@@ -1,0 +1,642 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>iTunes 猜歌大賽 (專業版)</title>
+    <style>
+        :root {
+            --primary: #6c5ce7;
+            --secondary: #2d3436;
+            --bg: #dfe6e9;
+            --card: #ffffff;
+            --text: #2d3436;
+        }
+        body {
+            font-family: 'Helvetica Neue', Helvetica, Arial, sans-serif;
+            background-color: var(--bg);
+            color: var(--text);
+            margin: 0;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            min-height: 100vh;
+        }
+        .container {
+            background: var(--card);
+            width: 95%;
+            max-width: 650px;
+            padding: 2rem;
+            border-radius: 20px;
+            box-shadow: 0 10px 25px rgba(0,0,0,0.1);
+            text-align: center;
+            position: relative;
+        }
+        
+        /* Loading Overlay */
+        #loading-overlay {
+            position: absolute;
+            top: 0; left: 0; width: 100%; height: 100%;
+            background: rgba(255,255,255,0.98);
+            border-radius: 20px;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            z-index: 10;
+        }
+        .loader {
+            border: 5px solid #f3f3f3;
+            border-top: 5px solid var(--primary);
+            border-radius: 50%;
+            width: 50px;
+            height: 50px;
+            animation: spin 1s linear infinite;
+        }
+        @keyframes spin { 0% { transform: rotate(0deg); } 100% { transform: rotate(360deg); } }
+
+        h1, h2 { margin-bottom: 1rem; color: var(--secondary); }
+        .hidden { display: none !important; }
+        
+        /* Buttons */
+        button {
+            background-color: var(--primary);
+            color: white;
+            border: none;
+            padding: 12px 24px;
+            border-radius: 8px;
+            font-size: 1rem;
+            cursor: pointer;
+            margin: 5px;
+            transition: 0.2s;
+            font-weight: bold;
+        }
+        button:hover { background-color: #a29bfe; }
+        button.secondary { background-color: #b2bec3; color: #2d3436; }
+        button.outline { background-color: transparent; border: 2px solid var(--primary); color: var(--primary); }
+        
+        /* Inputs */
+        .input-group {
+            margin: 15px 0;
+            text-align: left;
+        }
+        .input-group label {
+            display: block;
+            margin-bottom: 5px;
+            font-weight: bold;
+            font-size: 0.9rem;
+        }
+        input, select {
+            padding: 12px;
+            border-radius: 8px;
+            border: 2px solid #b2bec3;
+            width: 100%;
+            box-sizing: border-box;
+            font-size: 1rem;
+            outline: none;
+        }
+        input:focus { border-color: var(--primary); }
+
+        /* Game UI */
+        .score-board {
+            display: flex;
+            flex-wrap: wrap;
+            justify-content: center;
+            gap: 10px;
+            margin-bottom: 20px;
+            padding: 15px;
+            background: #f1f2f6;
+            border-radius: 12px;
+        }
+        .player-badge {
+            background: white;
+            padding: 8px 15px;
+            border-radius: 20px;
+            font-weight: bold;
+            box-shadow: 0 2px 4px rgba(0,0,0,0.1);
+        }
+        .player-badge.winning { background: #fd79a8; color: white; }
+
+        .audio-control {
+            margin: 20px 0;
+            padding: 20px;
+            background: #e3f2fd;
+            border-radius: 15px;
+            border: 2px dashed var(--primary);
+        }
+        
+        .year-display {
+            display: inline-block;
+            background: var(--secondary);
+            color: white;
+            padding: 4px 12px;
+            border-radius: 12px;
+            font-size: 0.85rem;
+            margin-bottom: 10px;
+        }
+
+        .result-box {
+            margin-top: 20px;
+            padding: 15px;
+            border-radius: 10px;
+            background: #f1f2f6;
+        }
+        .correct-text { color: #00b894; font-weight: bold; font-size: 1.2rem; }
+        .wrong-text { color: #d63031; font-weight: bold; }
+        
+        .answer-area {
+            background: white;
+            padding: 20px;
+            border-radius: 15px;
+            box-shadow: 0 5px 15px rgba(0,0,0,0.05);
+            margin-top: 20px;
+        }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <!-- Loading Overlay -->
+    <div id="loading-overlay" class="hidden">
+        <div class="loader"></div>
+        <p id="loading-text" style="margin-top:15px; font-weight:bold;">正在從 iTunes 抓取題庫...</p>
+        <p id="loading-sub" style="font-size:0.8rem; color:#666;"></p>
+    </div>
+
+    <!-- Screen 1: Setup -->
+    <div id="setup-screen">
+        <h1>🎵 iTunes 猜歌大賽</h1>
+        <div class="input-group">
+            <label>玩家人數 (1-10)</label>
+            <input type="number" id="player-count" min="1" max="10" value="2">
+        </div>
+        <button onclick="game.initGame()">開始遊戲</button>
+        
+        <div style="margin-top: 25px; text-align: left; font-size: 0.85rem; color: #636e72; line-height: 1.6;">
+            <strong>題庫規則 (共40題)：</strong>
+            <ul style="margin: 5px 0 0 20px; padding: 0;">
+                <li><strong>Tier 1 (2人)</strong>：前30熱門選2首</li>
+                <li><strong>Tier 2 (3人)</strong>：前15熱門選2首</li>
+                <li><strong>Tier 3 (4人)</strong>：前7熱門選2首</li>
+                <li><strong>Tier 4 (7人)</strong>：前3熱門選2首</li>
+                <li><strong>特別題 (8首)</strong>：對唱5首、歌紅人3首</li>
+            </ul>
+        </div>
+    </div>
+
+    <!-- Screen 2: Game -->
+    <div id="game-screen" class="hidden">
+        <div class="score-board" id="score-board"></div>
+        
+        <div class="song-card">
+            <h3>第 <span id="current-q-num">1</span> / 40 題</h3>
+            
+            <div class="audio-control">
+                <div class="year-display">發行年份: <span id="song-year">?</span></div>
+                <br>
+                <audio id="audio-player" style="display:none;"></audio>
+                <button id="play-btn" onclick="game.toggleAudio()">▶ 播放試聽 (30s)</button>
+                <div id="audio-status" style="margin-top:5px; font-size:0.8rem; color:#666;">暫停中</div>
+            </div>
+
+            <!-- Answer Section -->
+            <div id="answer-section">
+                <div class="answer-area">
+                    <div class="input-group">
+                        <label>🙋‍♂️ 請選擇答題玩家：</label>
+                        <select id="current-player-select"></select>
+                    </div>
+                    
+                    <div style="display: flex; gap: 10px;">
+                        <div class="input-group" style="flex:1;">
+                            <label>歌手 (Artist)</label>
+                            <input type="text" id="input-artist" placeholder="例: 周杰倫">
+                        </div>
+                        <div class="input-group" style="flex:1;">
+                            <label>歌名 (Song)</label>
+                            <input type="text" id="input-title" placeholder="例: 不該">
+                        </div>
+                    </div>
+
+                    <button onclick="game.submitAnswer()" style="width:100%;">送出答案</button>
+                </div>
+                
+                <div style="margin-top: 15px;">
+                    <button class="secondary" onclick="game.giveUp()">公佈答案</button>
+                    <button class="outline" onclick="game.resetToMenu()">重選人數</button>
+                </div>
+            </div>
+
+            <!-- Result Section -->
+            <div id="result-display" class="hidden result-box">
+                <div id="result-message"></div>
+                <div style="margin-top: 10px;">
+                    正確解答：<br>
+                    <strong id="real-artist" style="font-size:1.1rem;"></strong> - 
+                    <strong id="real-title" style="font-size:1.1rem;"></strong>
+                    <br>
+                    <img id="album-cover" src="" style="width:100px; margin-top:10px; border-radius:8px;">
+                </div>
+                <br>
+                <button onclick="game.nextQuestion()">下一題 ➡</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Screen 3: Winner -->
+    <div id="winner-screen" class="hidden">
+        <h1>🏆 冠軍誕生 🏆</h1>
+        <h2 id="winner-name" style="color:var(--primary); font-size:2rem;"></h2>
+        <p>恭喜獲得勝利！</p>
+        <button onclick="game.resetToMenu()">回到主畫面</button>
+    </div>
+</div>
+
+<script>
+/**
+ * 1. 歌手 TIER 名單
+ * 更新: F.I.R -> 飛兒樂團, Tier3+信, Tier4+趙傳
+ */
+const ARTIST_TIERS = {
+    tier1: { list: ["周杰倫","五月天","林俊傑","張惠妹","蔡依林","孫燕姿"] },
+    tier2: { list: ["動力火車","林宥嘉","盧廣仲","陳奕迅","鄧紫棋","李聖傑","王力宏","陶喆","蘇打綠","S.H.E","伍佰","張學友","A-Lin","韋禮安","飛兒樂團","信樂團","梁靜茹","田馥甄"] },
+    tier3: { list: ["徐佳瑩","楊丞琳","周興哲","王心凌","告五人","茄子蛋","李佳薇","蕭煌奇","張韶涵","八三夭","陳綺貞","蔡健雅","戴佩妮","光良","品冠","曹格","蘇慧倫","范曉萱","庾澄慶","張宇","任賢齊","周華健","羅志祥","范逸臣","信"] },
+    tier4: { list: ["林志炫","張棟樑","張智成","Energy","5566","王菲","張信哲","劉德華","劉若英","莫文蔚","艾薇","李玟","李宗盛","游鴻明","黃品源","彭佳慧","范瑋琪","許慧欣","阿桑","林憶蓮","南拳媽媽","戴愛玲","張清芳","蕭亞軒","方大同","郭靜","楊宗緯","曾沛慈","羅大佑","李翊君","齊秦","理想混蛋","玖壹壹","茄子蛋","張震嶽","卓文萱","閻奕格","林凡","郁可唯","李榮浩","黃義達","方泂鑌","陳勢安","張雨生","李玖哲","TANK","阿杜","梁文音","吳克群","吳宗憲","家家","黃明志","趙傳"] }
+};
+
+/**
+ * 2. 經典對唱名單
+ * 更新: +飛兒樂團 信 需要你的愛
+ */
+const DUET_LIST = [
+    "周杰倫 張惠妹 不該", "吳宗憲 溫嵐 屋頂", "林俊傑 蔡卓妍 小酒窩", "張學友 高慧君 你最珍貴", 
+    "伍佰 萬芳 愛情限時批", "蕭敬騰 張惠妹 一眼瞬間", "莫文蔚 張洪量 廣島之戀", "陶喆 蔡依林 今天妳要嫁給我", 
+    "品冠 梁靜茹 明明很愛妳", "五月天 陳綺貞 私奔到月球", "張震嶽 蔡健雅 思念是一種病", "潘瑋柏 弦子 不得不愛", 
+    "劉若英 黃立行 分開旅行", "王力宏 黃明志 飄向北方", "范瑋琪 張韶涵 如果的事", "信樂團 戴愛玲 千年之戀", 
+    "玖壹壹 黃路梓茵 嘻哈庄腳情", "潘嘉麗 何維健 說散就散", "汪蘇瀧 By2 有點甜", "周杰倫 梁心頤 珊瑚海", 
+    "A-Lin 小宇 920", "林俊傑 鄧紫棋 手心的薔薇", "蘇打綠 ELLA 你被寫在我的歌裡", "盧廣仲 梁靜茹 不是我不明白", 
+    "曹格 卓文萱 梁山伯與茱麗葉", "蘇打綠 藍眼睛", "F.I.R 天天夜夜", "彭羚 黃耀明 讓我取暖", 
+    "徐若瑄 曹格 I Still Believe", "潘瑋柏 張韶涵 快樂崇拜", "徐懷鈺 你的電話", "林俊傑 金莎 發現愛", 
+    "莫文蔚 黃品源 那麼愛你為什麼", "許茹芸 阿穆隆 男人女人", "薛凱琪 方大同 復刻回憶", "林俊傑 練習愛情", 
+    "林子祥 葉蒨文 選擇", "王力宏 Selina 你是我心內的一首歌", "林憶蓮 李宗盛 當愛已成往事", "盧巧音 王力宏 好心分手", 
+    "羅志祥 小S 戀愛達人", "Tank Selina 獨唱情歌", "朱俐靜 畢書盡 我會在你身邊",
+    "阿沁 李玖哲 記得愛", "陳奕迅 梁漢文 拔河", "林隆璇 李聖傑 你那麼愛她", "蔡健雅 孫燕姿 原點", "孫燕姿 咕嘰咕嘰", "五月天 孫燕姿 王子麵",
+    "蕭敬騰 黃明志 流浪狗", "F4 流星雨", "林宥嘉 劉力揚 傳說", "飛兒樂團 信 需要你的愛"
+];
+
+/**
+ * 3. 歌紅人名單
+ * 更新: +楊培安 我相信
+ */
+const ONE_HIT_LIST = [
+    "歐得洋 孤單北半球", "王藍茵 惡作劇", "卓義峰 再見煙火", "邱振哲 太陽", 
+    "Zayin展翼樂團 藍色眼睛", "蔡旻佑 我可以", "藍又時 曾經太年輕", "藍又時 秘密", 
+    "羅美玲 愛一直閃亮", "弦子 沿海地帶", "解偉苓 放逐愛情", "朱俐靜 存在的力量", 
+    "林冠吟 毀滅愛情", "林冠吟 秦俑", "JS 殺破狼", "陳昇 把悲傷留給自己", 
+    "陳昇 鼓聲若響", "曲婉婷 我的歌聲裡", "趙之璧 在你和天空之間",
+    "順子 回家", "順子 寫一首歌", "鄭秀文 眉飛色舞", "張學友 鄭中基 許志安 甲乙丙丁", 
+    "孟庭葦 冬季到台北來看雨", "邰正宵 九佰九拾九朵玫瑰", "陳曉東 心理遊戲", "胡彥斌 男人ktv", 
+    "薛之謙 演員", "張懸 寶貝", "黃小琥 沒那麼簡單", "楊乃文 星星堆滿天", "楊乃文 女爵", 
+    "胡夏 那些年", "許茹芸 如果雲知道", "許茹芸 淚海", "辛曉琪 味道", "辛曉琪 領悟", 
+    "江美琪 親愛的你怎麼不在身邊", "林曉培 煩", "林曉培 心動",
+    "高爾宣 without you", "蘇永康 男人不該讓女人流淚", "麻吉MACHI 麻吉MACHI", "麻吉MACHI Jump 2003", 
+    "麻吉MACHI 麻吉弟弟", "巫啟賢 叫阮的名", "伍思凱 愛的鋼琴手", "楊培安 我相信"
+];
+
+class Game {
+    constructor() {
+        this.players = [];
+        this.scores = [];
+        this.playlist = [];
+        this.currentQIndex = 0;
+        this.winningScore = 5;
+        this.isPlaying = false;
+        this.audio = document.getElementById('audio-player');
+        
+        this.audio.onended = () => {
+            this.isPlaying = false;
+            this.updateAudioUI();
+        };
+    }
+
+    // API: iTunes 搜尋
+    async fetchItunesData(term, limit) {
+        try {
+            const url = `https://itunes.apple.com/search?term=${encodeURIComponent(term)}&country=TW&entity=song&limit=${limit}`;
+            const res = await fetch(url);
+            const data = await res.json();
+            return data.results;
+        } catch (e) {
+            console.error("API Error", e);
+            return [];
+        }
+    }
+
+    // 洗牌
+    shuffle(array) {
+        return array.sort(() => Math.random() - 0.5);
+    }
+
+    // 隨機抽樣
+    sample(array, count) {
+        const shuffled = [...array].sort(() => 0.5 - Math.random());
+        return shuffled.slice(0, count);
+    }
+
+    /* --- 核心邏輯: 精準題庫生成 --- */
+    async generatePlaylist() {
+        const loadSub = document.getElementById('loading-sub');
+        loadSub.innerText = "正在精選歌手與曲目...";
+
+        // 規則參數
+        // Tier 1: 2人, Top 30
+        // Tier 2: 3人, Top 15
+        // Tier 3: 4人, Top 7
+        // Tier 4: 7人, Top 3
+        
+        // Step 1: 選出歌手
+        const t1Artists = this.sample(ARTIST_TIERS.tier1.list, 2);
+        const t2Artists = this.sample(ARTIST_TIERS.tier2.list, 3);
+        const t3Artists = this.sample(ARTIST_TIERS.tier3.list, 4);
+        const t4Artists = this.sample(ARTIST_TIERS.tier4.list, 7);
+
+        // Step 2: 定義抓取函數
+        const promises = [];
+
+        // 輔助函數：抓取、嚴格驗證歌手名、從前N名中隨機挑2首
+        const fetchAndSelect = async (artistName, poolLimit, pickCount) => {
+            // 先抓多一點(50)以供嚴格篩選
+            const results = await this.fetchItunesData(artistName, 50);
+            const verified = [];
+            
+            // 嚴格篩選：確保歌手名字正確
+            for (let track of results) {
+                if (!track.previewUrl) continue;
+                const apiArtist = track.artistName.toLowerCase();
+                const targetArtist = artistName.toLowerCase();
+                if (apiArtist.includes(targetArtist) || targetArtist.includes(apiArtist)) {
+                     verified.push(track);
+                }
+            }
+
+            // 核心邏輯：從驗證過的前 [poolLimit] 首歌中，隨機選 [pickCount] 首
+            // 因為 verified 已經是依照熱門度排序(API預設)
+            const topPool = verified.slice(0, poolLimit);
+            return this.sample(topPool, pickCount);
+        };
+
+        // 建立 Tier 請求
+        t1Artists.forEach(a => promises.push(fetchAndSelect(a, 30, 2)));
+        t2Artists.forEach(a => promises.push(fetchAndSelect(a, 15, 2)));
+        t3Artists.forEach(a => promises.push(fetchAndSelect(a, 7, 2)));
+        t4Artists.forEach(a => promises.push(fetchAndSelect(a, 3, 2)));
+
+        // 建立 特別名單 請求 (對唱選5, 歌紅人選3)
+        const duetSelected = this.sample(DUET_LIST, 5);
+        duetSelected.forEach(term => promises.push(this.fetchItunesData(term, 1))); // 直接搜歌名
+
+        const oneHitSelected = this.sample(ONE_HIT_LIST, 3);
+        oneHitSelected.forEach(term => promises.push(this.fetchItunesData(term, 1))); // 直接搜歌名
+
+        // --- 等待 API ---
+        loadSub.innerText = "正在下載歌曲資訊...";
+        const allResults = await Promise.all(promises);
+
+        loadSub.innerText = "正在進行最終篩選與排序...";
+
+        // --- 資料整合 ---
+        let finalPool = [];
+        const seenTrackIds = new Set(); // 用於去重複
+
+        allResults.flat().forEach(track => {
+             if(track && track.previewUrl && !seenTrackIds.has(track.trackId)) {
+                 finalPool.push(this.formatTrack(track));
+                 seenTrackIds.add(track.trackId);
+             }
+        });
+
+        // 檢查數量 (理想應該是 16*2 + 5 + 3 = 40)
+        // 若因網路問題少於一定數量，提示重整
+        if (finalPool.length < 20) {
+            alert("部分歌曲抓取失敗 (網路或API限制)，請重新整理再試一次。");
+            location.reload();
+            return;
+        }
+
+        // 打亂並處理「同一歌手不連續」
+        this.playlist = this.shuffleNoConsecutive(finalPool);
+    }
+
+    formatTrack(track) {
+        return {
+            artist: track.artistName,
+            title: track.trackName,
+            previewUrl: track.previewUrl,
+            year: new Date(track.releaseDate).getFullYear(),
+            cover: track.artworkUrl100,
+            trackId: track.trackId
+        };
+    }
+
+    // 特殊洗牌：確保不會有連續兩首是同一位歌手
+    shuffleNoConsecutive(list) {
+        let arr = list.sort(() => Math.random() - 0.5);
+        for (let i = 1; i < arr.length; i++) {
+            const prevArtist = this.normalize(arr[i-1].artist);
+            const currArtist = this.normalize(arr[i].artist);
+            
+            if (prevArtist.includes(currArtist) || currArtist.includes(prevArtist)) {
+                let swapped = false;
+                for (let j = i + 1; j < arr.length; j++) {
+                    const nextArtist = this.normalize(arr[j].artist);
+                    if (!nextArtist.includes(prevArtist) && !prevArtist.includes(nextArtist)) {
+                        [arr[i], arr[j]] = [arr[j], arr[i]];
+                        swapped = true;
+                        break;
+                    }
+                }
+                if (!swapped) {
+                    const moveItem = arr.splice(i, 1)[0];
+                    arr.unshift(moveItem); 
+                }
+            }
+        }
+        return arr;
+    }
+
+    /* --- 遊戲控制 --- */
+
+    async initGame() {
+        const pCount = parseInt(document.getElementById('player-count').value);
+        this.players = Array.from({length: pCount}, (_, i) => `玩家 ${i+1}`);
+        this.scores = new Array(pCount).fill(0);
+        
+        document.getElementById('setup-screen').classList.add('hidden');
+        document.getElementById('loading-overlay').classList.remove('hidden');
+
+        const select = document.getElementById('current-player-select');
+        select.innerHTML = '';
+        this.players.forEach((p, idx) => {
+            const opt = document.createElement('option');
+            opt.value = idx;
+            opt.innerText = p;
+            select.appendChild(opt);
+        });
+
+        await this.generatePlaylist();
+
+        document.getElementById('loading-overlay').classList.add('hidden');
+        document.getElementById('game-screen').classList.remove('hidden');
+        
+        this.currentQIndex = 0;
+        this.updateScoreBoard();
+        this.loadQuestion();
+    }
+
+    loadQuestion() {
+        if (this.currentQIndex >= this.playlist.length) {
+            alert("遊戲結束！所有題目已播放完畢。");
+            this.resetToMenu();
+            return;
+        }
+
+        const song = this.playlist[this.currentQIndex];
+        
+        document.getElementById('current-q-num').innerText = this.currentQIndex + 1;
+        document.getElementById('song-year').innerText = song.year;
+        
+        document.getElementById('input-artist').value = '';
+        document.getElementById('input-title').value = '';
+        
+        document.getElementById('answer-section').classList.remove('hidden');
+        document.getElementById('result-display').classList.add('hidden');
+        
+        this.audio.src = song.previewUrl;
+        this.isPlaying = false;
+        this.updateAudioUI();
+    }
+
+    toggleAudio() {
+        if (this.isPlaying) this.audio.pause();
+        else this.audio.play();
+        
+        this.isPlaying = !this.isPlaying;
+        this.updateAudioUI();
+    }
+
+    updateAudioUI() {
+        const btn = document.getElementById('play-btn');
+        const status = document.getElementById('audio-status');
+        if (this.isPlaying) {
+            btn.innerText = "⏸ 暫停";
+            btn.classList.add('outline');
+            status.innerText = "播放中 ♫";
+            status.style.color = "var(--primary)";
+        } else {
+            btn.innerText = "▶ 播放試聽 (30s)";
+            btn.classList.remove('outline');
+            status.innerText = "暫停中";
+            status.style.color = "#666";
+        }
+    }
+
+    submitAnswer() {
+        const userArtist = this.normalize(document.getElementById('input-artist').value);
+        const userTitle = this.normalize(document.getElementById('input-title').value);
+        
+        if (!userArtist && !userTitle) {
+            alert("請輸入答案！");
+            return;
+        }
+
+        const song = this.playlist[this.currentQIndex];
+        const realArtist = this.normalize(song.artist);
+        const realTitle = this.normalize(song.title);
+
+        const isArtistCorrect = realArtist.includes(userArtist) || userArtist.includes(realArtist);
+        const isTitleCorrect = realTitle.includes(userTitle) || userTitle.includes(realTitle);
+
+        if (isArtistCorrect && isTitleCorrect) {
+            const pIdx = document.getElementById('current-player-select').value;
+            this.scores[pIdx]++;
+            this.showResult(true, pIdx);
+        } else if (isArtistCorrect && !isTitleCorrect) {
+            alert(`✅ 歌手「${document.getElementById('input-artist').value}」答對了！\n❌ 但歌名不正確喔，請再試試！`);
+        } else if (!isArtistCorrect && isTitleCorrect) {
+            alert(`✅ 歌名「${document.getElementById('input-title').value}」答對了！\n❌ 但歌手不正確喔，請再試試！`);
+        } else {
+            alert("❌ 答案不正確！歌手與歌名都不對，請再試試！");
+        }
+    }
+
+    normalize(str) {
+        if (!str) return "";
+        let s = str.replace(/\(.*\)|（.*）/g, ''); 
+        return s.replace(/[^\w\u4e00-\u9fa5]/g, '').toLowerCase();
+    }
+
+    giveUp() {
+        this.showResult(false, -1);
+    }
+
+    showResult(isCorrect, pIdx) {
+        this.audio.pause();
+        this.isPlaying = false;
+        
+        document.getElementById('answer-section').classList.add('hidden');
+        document.getElementById('result-display').classList.remove('hidden');
+        
+        const msgDiv = document.getElementById('result-message');
+        if (isCorrect) {
+            msgDiv.innerHTML = `<span class="correct-text">✅ 答對了！</span> ${this.players[pIdx]} +1分`;
+        } else {
+            msgDiv.innerHTML = `<span class="wrong-text">❌ 無人答對</span>`;
+        }
+        
+        const song = this.playlist[this.currentQIndex];
+        document.getElementById('real-artist').innerText = song.artist;
+        document.getElementById('real-title').innerText = song.title;
+        document.getElementById('album-cover').src = song.cover;
+        
+        this.updateScoreBoard();
+        this.checkWinner();
+    }
+
+    nextQuestion() {
+        this.currentQIndex++;
+        this.loadQuestion();
+    }
+
+    updateScoreBoard() {
+        const board = document.getElementById('score-board');
+        board.innerHTML = '';
+        this.players.forEach((p, i) => {
+            const div = document.createElement('div');
+            div.className = 'player-badge';
+            if (this.scores[i] >= this.winningScore) div.classList.add('winning');
+            div.innerText = `${p}: ${this.scores[i]}分`;
+            board.appendChild(div);
+        });
+    }
+
+    checkWinner() {
+        const winnerIndex = this.scores.findIndex(s => s >= this.winningScore);
+        if (winnerIndex !== -1) {
+            document.getElementById('winner-name').innerText = this.players[winnerIndex];
+            document.getElementById('game-screen').classList.add('hidden');
+            document.getElementById('winner-screen').classList.remove('hidden');
+        }
+    }
+
+    resetToMenu() {
+        document.getElementById('game-screen').classList.add('hidden');
+        document.getElementById('winner-screen').classList.add('hidden');
+        document.getElementById('setup-screen').classList.remove('hidden');
+    }
+}
+
+const game = new Game();
+</script>
+
+</body>
+</html>
