@@ -163,7 +163,7 @@
         <p id="loading-sub" style="font-size:0.8rem; color:#666;"></p>
     </div>
 
-    <!-- Screen 1: Setup -->
+    <!-- Screen 1: Setup (修改了說明文字) -->
     <div id="setup-screen">
         <h1>🎵 iTunes 猜歌大賽</h1>
         <div class="input-group">
@@ -175,16 +175,14 @@
         <div style="margin-top: 25px; text-align: left; font-size: 0.85rem; color: #636e72; line-height: 1.6;">
             <strong>題庫規則 (共40題)：</strong>
             <ul style="margin: 5px 0 0 20px; padding: 0;">
-                <li><strong>Tier 1 (2人)</strong>：前30熱門選2首</li>
-                <li><strong>Tier 2 (3人)</strong>：前15熱門選2首</li>
-                <li><strong>Tier 3 (4人)</strong>：前7熱門選2首</li>
-                <li><strong>Tier 4 (7人)</strong>：前3熱門選2首</li>
-                <li><strong>特別題 (8首)</strong>：對唱5首、歌紅人3首</li>
+                <li><strong>Tier 1~4 (32首)</strong>：依權重抓取熱門曲。</li>
+                <li><strong>經典/歌紅人 (8首)</strong>：隨機抽取。</li>
+                <li><strong>獲勝機制</strong>：答對題數最多者獲勝 (可隨時結算)。</li>
             </ul>
         </div>
     </div>
 
-    <!-- Screen 2: Game -->
+    <!-- Screen 2: Game (在公佈答案按鈕旁，新增了紅色結算按鈕) -->
     <div id="game-screen" class="hidden">
         <div class="score-board" id="score-board"></div>
         
@@ -223,11 +221,12 @@
                 
                 <div style="margin-top: 15px;">
                     <button class="secondary" onclick="game.giveUp()">公佈答案</button>
-                    <button class="outline" onclick="game.resetToMenu()">重選人數</button>
+                    <!-- 新增的結算按鈕 -->
+                    <button onclick="game.endGame()" style="background-color: #d63031;">🏁 結束遊戲並結算</button>
                 </div>
             </div>
-
-            <!-- Result Section -->
+            
+            <!-- Result Section (保持不變，省略...) -->
             <div id="result-display" class="hidden result-box">
                 <div id="result-message"></div>
                 <div style="margin-top: 10px;">
@@ -306,7 +305,6 @@ class Game {
         this.scores = [];
         this.playlist = [];
         this.currentQIndex = 0;
-        this.winningScore = 5;
         this.isPlaying = false;
         this.audio = document.getElementById('audio-player');
         
@@ -492,8 +490,7 @@ class Game {
 
     loadQuestion() {
         if (this.currentQIndex >= this.playlist.length) {
-            alert("遊戲結束！所有題目已播放完畢。");
-            this.resetToMenu();
+            this.endGame(); // 改為直接結算
             return;
         }
 
@@ -576,7 +573,7 @@ class Game {
         this.showResult(false, -1);
     }
 
-    showResult(isCorrect, pIdx) {
+ showResult(isCorrect, pIdx) {
         this.audio.pause();
         this.isPlaying = false;
         
@@ -596,33 +593,52 @@ class Game {
         document.getElementById('album-cover').src = song.cover;
         
         this.updateScoreBoard();
-        this.checkWinner();
+        // this.checkWinner(); // 移除這行，不再自動檢查是否獲勝
     }
+
 
     nextQuestion() {
         this.currentQIndex++;
         this.loadQuestion();
     }
 
-    updateScoreBoard() {
+  updateScoreBoard() {
         const board = document.getElementById('score-board');
         board.innerHTML = '';
         this.players.forEach((p, i) => {
             const div = document.createElement('div');
             div.className = 'player-badge';
-            if (this.scores[i] >= this.winningScore) div.classList.add('winning');
+            // 移除原本這裡判斷 >= winningScore 的邏輯
             div.innerText = `${p}: ${this.scores[i]}分`;
             board.appendChild(div);
         });
     }
 
-    checkWinner() {
-        const winnerIndex = this.scores.findIndex(s => s >= this.winningScore);
-        if (winnerIndex !== -1) {
-            document.getElementById('winner-name').innerText = this.players[winnerIndex];
-            document.getElementById('game-screen').classList.add('hidden');
-            document.getElementById('winner-screen').classList.remove('hidden');
+  endGame() {
+        this.audio.pause();
+        
+        // 找出最高分
+        let maxScore = -1;
+        this.scores.forEach(s => {
+            if (s > maxScore) maxScore = s;
+        });
+
+        // 找出所有獲得最高分的玩家 (處理平手)
+        let winners = [];
+        this.scores.forEach((s, i) => {
+            if (s === maxScore) winners.push(this.players[i]);
+        });
+
+        let winnerText = "";
+        if (maxScore === 0) {
+            winnerText = "遊戲結束，沒有人答對！";
+        } else {
+            winnerText = `${winners.join(" & ")} 獲勝！\n(答對 ${maxScore} 題)`;
         }
+
+        document.getElementById('winner-name').innerText = winnerText;
+        document.getElementById('game-screen').classList.add('hidden');
+        document.getElementById('winner-screen').classList.remove('hidden');
     }
 
     resetToMenu() {
